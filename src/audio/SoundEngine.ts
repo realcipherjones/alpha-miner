@@ -69,6 +69,17 @@ export const CREDITS_TRACK: GameTrack = {
   trackNo: 9, id: 'twin-valkyrie', title: 'Twin Valkyrie', durationSec: 252, fileName: 'twin-valkyrie.ogg', cue: 'credits'
 };
 
+/**
+ * Volume sliders run 0..1. Output gain = MAX * level², so the slider feels even to the ear and
+ * 100% is the loudest anyone should need. MAX and the defaults come from a listening test
+ * (2026-11-10): music full = 30.2% of the raw file level, start ≈ 11.7%; SFX full = 85.2% of the
+ * raw synth level, start ≈ 25.5%.
+ */
+const MUSIC_MAX_GAIN = 0.302;
+const SFX_MAX_GAIN = 0.852;
+export const MUSIC_DEFAULT_LEVEL = 0.62;
+export const SFX_DEFAULT_LEVEL = 0.55;
+
 export class SoundEngine {
   private audioCtx: AudioContext | null = null;
   private sfxGainNode: GainNode | null = null;
@@ -76,8 +87,8 @@ export class SoundEngine {
   public isSfxMuted: boolean = false;
   public isMusicMuted: boolean = false;
 
-  private sfxVolumeLevel: number = 1.0;
-  private musicVolumeLevel: number = 0.7;
+  private sfxVolumeLevel: number = SFX_DEFAULT_LEVEL;
+  private musicVolumeLevel: number = MUSIC_DEFAULT_LEVEL;
 
   private musicBasePath: string = '../GameMusic/ogg';
   private audioElement: HTMLAudioElement | null = null;
@@ -129,7 +140,7 @@ export class SoundEngine {
       try {
         this.audioCtx = new AudioContextClass();
         this.sfxGainNode = this.audioCtx.createGain();
-        this.sfxGainNode.gain.value = this.sfxVolumeLevel;
+        this.sfxGainNode.gain.value = this.sfxOutputGain();
         this.sfxGainNode.connect(this.audioCtx.destination);
       } catch {
         return null;
@@ -539,7 +550,7 @@ export class SoundEngine {
     try {
       this.audioElement = new Audio();
       this.audioElement.preload = 'auto';
-      this.audioElement.volume = this.isMusicMuted ? 0 : this.musicVolumeLevel;
+      this.audioElement.volume = this.isMusicMuted ? 0 : this.musicOutputGain();
 
       // Song finished: a stage keeps going on another stage song, and credits just end.
       // Boss songs set .loop, so they never fire this.
@@ -664,7 +675,7 @@ export class SoundEngine {
     const cleanBase = this.musicBasePath.replace(/\/+$/, '');
     try {
       this.audioElement.src = `${cleanBase}/${encodeURIComponent(track.fileName)}`;
-      this.audioElement.volume = this.isMusicMuted ? 0 : this.musicVolumeLevel;
+      this.audioElement.volume = this.isMusicMuted ? 0 : this.musicOutputGain();
       await this.audioElement.play();
       this.isPlayingMusicState = true;
       this.notifyTrackChange();
@@ -715,7 +726,7 @@ export class SoundEngine {
   public toggleMusicMute(): boolean {
     this.isMusicMuted = !this.isMusicMuted;
     if (this.audioElement) {
-      this.audioElement.volume = this.isMusicMuted ? 0 : this.musicVolumeLevel;
+      this.audioElement.volume = this.isMusicMuted ? 0 : this.musicOutputGain();
     }
     this.notifyTrackChange();
     return this.isMusicMuted;
@@ -724,7 +735,7 @@ export class SoundEngine {
   public toggleSfxMute(): boolean {
     this.isSfxMuted = !this.isSfxMuted;
     if (this.sfxGainNode && this.audioCtx) {
-      this.sfxGainNode.gain.value = this.isSfxMuted ? 0 : this.sfxVolumeLevel;
+      this.sfxGainNode.gain.value = this.isSfxMuted ? 0 : this.sfxOutputGain();
     }
     return this.isSfxMuted;
   }
@@ -732,7 +743,7 @@ export class SoundEngine {
   public setMusicVolume(volume: number): void {
     this.musicVolumeLevel = Math.max(0, Math.min(1, volume));
     if (this.audioElement && !this.isMusicMuted) {
-      this.audioElement.volume = this.musicVolumeLevel;
+      this.audioElement.volume = this.musicOutputGain();
     }
     this.notifyTrackChange();
   }
@@ -740,8 +751,16 @@ export class SoundEngine {
   public setSfxVolume(volume: number): void {
     this.sfxVolumeLevel = Math.max(0, Math.min(1, volume));
     if (this.sfxGainNode && this.audioCtx && !this.isSfxMuted) {
-      this.sfxGainNode.gain.value = this.sfxVolumeLevel;
+      this.sfxGainNode.gain.value = this.sfxOutputGain();
     }
+  }
+
+  private musicOutputGain(): number {
+    return MUSIC_MAX_GAIN * this.musicVolumeLevel * this.musicVolumeLevel;
+  }
+
+  private sfxOutputGain(): number {
+    return SFX_MAX_GAIN * this.sfxVolumeLevel * this.sfxVolumeLevel;
   }
 
   public getMusicVolume(): number {

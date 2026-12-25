@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KII Star Map — Fleet Battle & Macro Zoom Prototype</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #040308;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Control Header */
+    header {
+      background: rgba(12, 10, 22, 0.96);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      z-index: 30;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.7);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #f59e0b, #7c2d12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 1.1rem;
+      color: #090712;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+    }
+    .brand-title h1 {
+      font-size: 0.92rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      color: #fde047;
+    }
+    .brand-title p {
+      font-size: 0.68rem;
+      color: #94a3b8;
+    }
+
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .ctrl-group {
+      background: rgba(7, 6, 14, 0.9);
+      border: 1px solid #2d2644;
+      border-radius: 10px;
+      padding: 4px 9px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+    }
+    .ctrl-group label {
+      color: #94a3b8;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.64rem;
+      letter-spacing: 0.04em;
+    }
+    input[type="number"], select {
+      background: #161326;
+      border: 1px solid #3d355b;
+      color: #fef08a;
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 800;
+      outline: none;
+    }
+    input[type="number"] {
+      width: 68px;
+      text-align: right;
+    }
+    input[type="checkbox"] {
+      accent-color: #f59e0b;
+      cursor: pointer;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      border-radius: 9px;
+      padding: 7px 14px;
+      font-size: 0.76rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      transition: all 0.14s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:active {
+      transform: scale(0.96);
+    }
+    .btn-warp {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #090712;
+      border: 1px solid #fde047;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.45);
+    }
+    .btn-warp:hover {
+      filter: brightness(1.1);
+    }
+    .btn-fight {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #ffffff;
+      border: 1px solid #fca5a5;
+      box-shadow: 0 0 20px rgba(239, 68, 68, 0.6);
+      animation: pulse-fight 1.1s infinite ease-in-out;
+    }
+    @keyframes pulse-fight {
+      50% { transform: scale(1.04); box-shadow: 0 0 28px rgba(239, 68, 68, 0.9); }
+    }
+    .btn-salvage {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #052e16;
+      border: 1px solid #6ee7b7;
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.5);
+    }
+    .btn-secondary {
+      background: #1e1b2e;
+      color: #cbd5e1;
+      border: 1px solid #383058;
+    }
+
+    /* Main Viewport */
+    main {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+    #battleCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #030207;
+      cursor: grab;
+    }
+    #battleCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* Top-Center Phase & Camera Banner */
+    #phaseBanner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 8, 20, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 999px;
+      padding: 6px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      z-index: 20;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
+    }
+    .phase-tag {
+      color: #fde047;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .zoom-readout {
+      color: #38bdf8;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.74rem;
+    }
+
+    /* Fleet Scoreboard Overlays (Left = Attacker, Right = Defender) */
+    .fleet-hud {
+      position: absolute;
+      top: 56px;
+      width: 250px;
+      background: rgba(10, 8, 20, 0.84);
+      border: 1px solid #2b2442;
+      border-radius: 14px;
+      padding: 10px 12px;
+      z-index: 20;
+      backdrop-filter: blur(6px);
+      font-size: 0.73rem;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    }
+    #attackerHud {
+      left: 14px;
+      border-left: 3px solid #38bdf8;
+    }
+    #defenderHud {
+      right: 14px;
+      border-right: 3px solid #f43f5e;
+    }
+    .hud-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      padding-bottom: 4px;
+    }
+    .hud-title {
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-size: 0.72rem;
+    }
+    .hud-count {
+      font-size: 1.05rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+    .wing-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 4px 0;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.69rem;
+    }
+    .wing-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+    }
+    .dot-photonic { color: #fef08a; }
+    .dot-kinetic  { color: #fb923c; }
+    .dot-void     { color: #c084fc; }
+
+    /* Center Action Prompt (Round Fight / Post-Fight Salvage) */
+    #centerPrompt {
+      position: absolute;
+      bottom: 195px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* Bottom Telemetry & Combat Log Drawer */
+    #logDrawer {
+      height: 180px;
+      background: rgba(8, 7, 16, 0.96);
+      border-top: 1px solid rgba(245, 158, 11, 0.35);
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 12px;
+      padding: 8px 14px;
+      z-index: 25;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.72rem;
+    }
+    #combatLog {
+      overflow-y: auto;
+      line-height: 1.45;
+      color: #cbd5e1;
+      padding-right: 8px;
+      user-select: text;
+    }
+    #combatLog .log-round {
+      color: #fde047;
+      font-weight: 900;
+      margin-top: 6px;
+    }
+    #combatLog .log-photonic { color: #fef08a; }
+    #combatLog .log-kinetic  { color: #fb923c; }
+    #combatLog .log-void     { color: #c084fc; }
+    #combatLog .log-kill     { color: #f87171; font-weight: 700; }
+    #combatLog .log-salvage  { color: #34d399; font-weight: 700; }
+
+    #legendPanel {
+      border-left: 1px solid #26203a;
+      padding-left: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #94a3b8;
+      font-size: 0.68rem;
+    }
+    .legend-title {
+      color: #f8fafc;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 3px;
+    }
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 2px 0;
+    }
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Controls -->
+  <header>
+    <div class="brand">
+      <div class="brand-badge">α</div>
+      <div class="brand-title">
+        <h1>KII STAR MAP // FLEET COMBAT & MACRO ZOOM ENGINE</h1>
+        <p id="systemSubtitle">System: BISCUIT SYSTEM (PvP Frontier) — 10-Ship Warp-In → Macro Light Show → Smoldering Victory Zoom</p>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <div class="ctrl-group">
+        <label>Attacker</label>
+        <input id="inpAttCount" type="number" min="1" max="5000" value="100" />
+        <select id="selAttBias">
+          <option value="mixed">Mixed (1d6)</option>
+          <option value="Photonic">Pure ☀️ Photonic</option>
+          <option value="Kinetic">Pure ☄️ Kinetic</option>
+          <option value="Void">Pure 🕳️ Void</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label>Defender</label>
+        <input id="inpDefCount" type="number" min="1" max="5000" value="100" />
+        <select id="selDefBias">
+          <option value="mixed">Mixed (1d6)</option>
+          <option value="Photonic">Pure ☀️ Photonic</option>
+          <option value="Kinetic">Pure ☄️ Kinetic</option>
+          <option value="Void">Pure 🕳️ Void</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label>Class Roll</label>
+        <select id="selRollMode">
+          <option value="d4">Test 1d4 (25% S/A/B/C)</option>
+          <option value="merc">Merc 1-KII (70/20/8/2)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label>Zone</label>
+        <select id="selZoneMode">
+          <option value="PVE">PvE (NPC Def = 1x Scrap)</option>
+          <option value="PVP">PvP (Player Def = 2x Scrap)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group" title="Pause after each round so you can inspect telemetry before clicking Round N Fight">
+        <input id="chkStepRounds" type="checkbox" checked />
+        <label for="chkStepRounds" style="cursor:pointer;">Pause Each Round</label>
+      </div>
+
+      <button id="btnStartBattle" class="btn-warp" type="button">🚀 WARP IN FLEETS</button>
+      <button id="btnScout10" class="btn-secondary" type="button" title="Send a 10-ship Canary Scout Probe against the current Defender count">📡 10-Scout Probe</button>
+    </div>
+  </header>
+
+  <!-- Main Canvas & HUD Overlays -->
+  <main>
+    <canvas id="battleCanvas"></canvas>
+
+    <!-- Phase & Camera Zoom Readout -->
+    <div id="phaseBanner">
+      <span id="phaseText" class="phase-tag">READY IN ORBIT</span>
+      <span style="color:#475569;">|</span>
+      <span id="zoomText" class="zoom-readout">CAMERA ZOOM: 2.40x</span>
+      <span style="color:#475569;">|</span>
+      <span id="roundText" style="color:#cbd5e1;">ROUND 0</span>
+    </div>
+
+    <!-- Left HUD: Attacker -->
+    <div id="attackerHud" class="fleet-hud">
+      <div class="hud-header">
+        <span class="hud-title" style="color:#38bdf8;">⚔️ YOUR FLEET</span>
+        <span id="attTotalCount" class="hud-count" style="color:#38bdf8;">100</span>
+      </div>
+      <div id="attWingsList"></div>
+    </div>
+
+    <!-- Right HUD: Defender (Fog of War Aware!) -->
+    <div id="defenderHud" class="fleet-hud">
+      <div class="hud-header">
+        <span class="hud-title" style="color:#f43f5e;">🛡️ GARRISON</span>
+        <span id="defTotalCount" class="hud-count" style="color:#f43f5e;">100</span>
+      </div>
+      <div id="defWingsList"></div>
+    </div>
+
+    <!-- Interactive Action Prompts (Next Round / Salvage / Camera Toggle) -->
+    <div id="centerPrompt">
+      <button id="btnNextRound" class="btn-fight hidden" type="button">⚡ ROUND 1 — FIGHT!</button>
+      <button id="btnRunSalvage" class="btn-salvage hidden" type="button">🔧 POST-FIGHT SALVAGE & AUTO-UPGRADE (C→B→A→S)</button>
+      <button id="btnRevealFog" class="btn-secondary" type="button">👁️ Toggle Defender Fog of War</button>
+    </div>
+  </main>
+
+  <!-- Bottom Telemetry & Legend -->
+  <div id="logDrawer">
+    <div id="combatLog">
+      <div class="log-round">=== KII STAR MAP BATTLE TELEMETRY READY ===</div>
+      <div>• Click <strong>🚀 WARP IN FLEETS</strong> to watch the Lead Flagship + first 10 ships warp in up close, then zoom out into the macro swarm light show!</div>
+      <div>• Scroll mouse wheel on the canvas anytime to manually inspect close-up smoldering hulls or macro swarm formations.</div>
+    </div>
+    <div id="legendPanel">
+      <div>
+        <div class="legend-title">Macro Light Show & Triangle (+25% / -20%)</div>
+        <div class="legend-row"><span class="swatch" style="background:#fef08a; box-shadow:0 0 8px #fef08a;"></span> <strong>☀️ Photonic (White/Yellow)</strong> &gt; ☄️ Kinetic</div>
+        <div class="legend-row"><span class="swatch" style="background:#fb923c; box-shadow:0 0 8px #fb923c;"></span> <strong>☄️ Kinetic (Orange/Red Fire)</strong> &gt; 🕳️ Void</div>
+        <div class="legend-row"><span class="swatch" style="background:#c084fc; box-shadow:0 0 8px #c084fc;"></span> <strong>🕳️ Void (Positron Purple)</strong> &gt; ☀️ Photonic</div>
+      </div>
+      <div>
+        <div class="legend-title">Smoldering Hull States (Victory Zoom-In)</div>
+        <div>• <strong>100% Hull:</strong> Pristine sprite &amp; steady thrusters</div>
+        <div>• <strong>65–99%:</strong> Light sparks &amp; thin gray smoke wisps</div>
+        <div>• <strong>30–64%:</strong> Billowing black smoke &amp; orange hull fires</div>
+        <div>• <strong>1–29%:</strong> Critical fires, electric arcs &amp; sputtering drive</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SPRITE LOADER & BLACK-BACKGROUND ALPHA KEYER
+    // =========================================================================
+    const SPRITE_FILES = {
+      Photonic: {
+        C: './photonic_goddess_class_c.jpg',
+        B: './photonic_goddess_class_b.jpg',
+        A: './photonic_goddess_class_a.jpg',
+        S: './photonic_goddess_class_s.jpg'
+      },
+      Kinetic: {
+        C: './kinetic_dwarf_class_c.jpg',
+        B: './kinetic_dwarf_class_b.jpg',
+        A: './kinetic_dwarf_class_a.jpg',
+        S: './kinetic_dwarf_class_s.jpg'
+      },
+      Void: {
+        C: './void_chobol_class_c.jpg',
+        B: './void_chobol_class_b.jpg',
+        A: './void_chobol_class_a.jpg',
+        S: './void_chobol_class_s.jpg'
+      }
+    };
+
+    const keyedSprites = { Photonic: {}, Kinetic: {}, Void: {} };
+
+    function keyOutBlackBackground(img) {
+      const off = document.createElement('canvas');
+      off.width = img.naturalWidth || 512;
+      off.height = img.naturalHeight || 288;
+      const octx = off.getContext('2d');
+      octx.drawImage(img, 0, 0);
+      try {
+        const imgData = octx.getImageData(0, 0, off.width, off.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          const maxC = Math.max(r, g, b);
+          if (maxC < 14) {
+            d[i + 3] = 0;
+          } else if (maxC < 38) {
+            d[i + 3] = Math.floor(((maxC - 14) / 24) * 255);
+          }
+        }
+        octx.putImageData(imgData, 0, 0);
+      } catch (e) {
+        // Fallback if file:// CORS blocks getImageData (we use 'lighten' composite mode in that case)
+        off._needsLightenBlend = true;
+      }
+      return off;
+    }
+
+    function loadAllSprites() {
+      for (const aff of ['Photonic', 'Kinetic', 'Void']) {
+        for (const cls of ['C', 'B', 'A', 'S']) {
+          const img = new Image();
+          img.onload = () => {
+            keyedSprites[aff][cls] = keyOutBlackBackground(img);
+          };
+          img.onerror = () => {
+            if (cls === 'S' && aff === 'Photonic') {
+              // Fallback to Class A if Class S hasn't been copied to root yet
+              const fb = new Image();
+              fb.onload = () => { keyedSprites[aff][cls] = keyOutBlackBackground(fb); };
+              fb.src = SPRITE_FILES.Photonic.A;
+            }
+          };
+          img.src = SPRITE_FILES[aff][cls];
+        }
+      }
+    }
+    loadAllSprites();
+
+    // =========================================================================
+    // 2. DETERMINISTIC GYGX COMBAT MATH (FROM STAR_MAP_SPEC.md)
+    // =========================================================================
+    const MULT = { C: 1.0000, B: 1.1500, A: 1.2650, S: 1.32825 };
+    const CRANK = { S: 0, A: 1, B: 2, C: 3 };
+    const ARANK = { Photonic: 0, Kinetic: 1, Void: 2 };
+    const BEATS = { Photonic: 'Kinetic', Kinetic: 'Void', Void: 'Photonic' };
+    const BEATEN_BY = { Photonic: 'Void', Kinetic: 'Photonic', Void: 'Kinetic' };
+    const CLASS_ORDER = ['S', 'A', 'B', 'C'];
+    const NEXT_CLASS = { C: 'B', B: 'A', A: 'S' };
+    const EPS = 0.001;
+
+    // Precomputed 3-tier Affinity Priority + Multiplier table per shooter affinity
+    const AFFINITY_PRIORITY = {
+      Photonic: [
+        { aff: 'Kinetic', mult: 1.25 },  // Favored (+25%)
+        { aff: 'Photonic', mult: 1.00 }, // Neutral (Mirror)
+        { aff: 'Void', mult: 0.80 }      // Unfavored (-20% Armor Resist)
+      ],
+      Kinetic: [
+        { aff: 'Void', mult: 1.25 },
+        { aff: 'Kinetic', mult: 1.00 },
+        { aff: 'Photonic', mult: 0.80 }
+      ],
+      Void: [
+        { aff: 'Photonic', mult: 1.25 },
+        { aff: 'Void', mult: 1.00 },
+        { aff: 'Kinetic', mult: 0.80 }
+      ]
+    };
+
+    const SYSTEM_NAMES = [
+      'BISCUIT', 'ANVIL', 'OBSIDIAN', 'GOSSAMER', 'CHOBOL',
+      'VERMILION', 'HALCYON', 'MONOLITH', 'SERAPHIM', 'TUNGSTEN'
+    ];
+
+    function getAffinityMultiplier(attackerAff, targetAff) {
+      if (BEATS[attackerAff] === targetAff) return 1.25; // +25% Favored
+      if (BEATS[targetAff] === attackerAff) return 0.80; // -20% Unfavored (Armor Resist)
+      return 1.00;
+    }
+
+    function rollShipClass(mode) {
+      if (mode === 'd4') {
+        return ['C', 'B', 'A', 'S'][Math.floor(Math.random() * 4)];
+      }
+      // 1-KII Mercenary Roll: 70% C, 20% B, 8% A, 2% S
+      const r = Math.random() * 100;
+      if (r < 70) return 'C';
+      if (r < 90) return 'B';
+      if (r < 98) return 'A';
+      return 'S';
+    }
+
+    function rollShipAffinity(bias) {
+      if (bias === 'Photonic' || bias === 'Kinetic' || bias === 'Void') return bias;
+      // 1d6: 1-2 Photonic, 3-4 Kinetic, 5-6 Void
+      const d6 = Math.floor(Math.random() * 6);
+      return ['Photonic', 'Photonic', 'Kinetic', 'Kinetic', 'Void', 'Void'][d6];
+    }
+
+    // =========================================================================
+    // 3. BATTLE STATE & VISUAL POSITIONING
+    // =========================================================================
+    const canvas = document.getElementById('battleCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let cam = {
+      x: 0,
+      y: 0,
+      zoom: 2.4,
+      targetX: 0,
+      targetY: 0,
+      targetZoom: 2.4
+    };
+
+    let battle = {
+      phase: 'IDLE', // 'WARP_VANGUARD' | 'MACRO_ZOOM_OUT' | 'READY_FOR_ROUND' | 'FIRING_ROUND' | 'VICTORY_ZOOM_IN' | 'SALVAGE_COMPLETE'
+      round: 0,
+      att: [],
+      def: [],
+      revealedDefIds: new Set(),
+      showFullDefenderInfo: false,
+      warpTimer: 0,
+      roundAnimTimer: 0,
+      activeFlashes: [],
+      smokeParticles: [],
+      sparkParticles: [],
+      salvageBeams: [],
+      winner: null,
+      salvageDone: false
+    };
+
+    // Background Starfield
+    const stars = Array.from({ length: 420 }, () => ({
+      x: (Math.random() - 0.5) * 9000,
+      y: (Math.random() - 0.5) * 5500,
+      r: 0.6 + Math.random() * 1.8,
+      alpha: 0.25 + Math.random() * 0.75,
+      tint: ['#ffffff', '#bae6fd', '#fde68a', '#e9d5ff'][Math.floor(Math.random() * 4)]
+    }));
+
+    function assignFleetPositions(ships, side) {
+      // Sort ships so Lead Flagship (#0) is highest class (S -> A -> B -> C)
+      const sorted = [...ships].sort((a, b) =>
+        (CRANK[a.cls] - CRANK[b.cls]) || (ARANK[a.aff] - ARANK[b.aff]) || (a.id - b.id)
+      );
+
+      const dir = side === 'ATT' ? -1 : 1; // Attacker on Left (-X), Defender on Right (+X)
+      sorted.forEach((s, idx) => {
+        s.rankIndex = idx;
+        if (idx === 0) {
+          // Lead Flagship at the front tip of the formation!
+          s.homeX = dir * 240;
+          s.homeY = 0;
+        } else if (idx < 10) {
+          // First 10 Vanguard ships form a tight V-chevron right behind the Lead Flagship
+          const row = Math.ceil(idx / 2);
+          const sideSign = idx % 2 === 1 ? -1 : 1;
+          s.homeX = dir * (240 + row * 105);
+          s.homeY = sideSign * row * 56;
+        } else {
+          // Macro Swarm Formation (supports 100 to 5,000+ ships cleanly!)
+          const swarmIdx = idx - 10;
+          const totalSwarm = Math.max(1, sorted.length - 10);
+          const spreadRadius = Math.min(2600, 340 + Math.sqrt(totalSwarm) * 42);
+          // Golden-angle spiral distribution in an elliptical armada cloud behind the vanguard
+          const goldenAngle = swarmIdx * 2.399963229728653;
+          const normR = Math.sqrt((swarmIdx + 0.5) / totalSwarm);
+          s.homeX = dir * (480 + normR * spreadRadius * 1.15 + Math.cos(goldenAngle) * 90);
+          s.homeY = Math.sin(goldenAngle) * normR * spreadRadius * 0.85;
+        }
+        // Start warped-out behind their home position
+        s.x = s.homeX + dir * 900;
+        s.y = s.homeY;
+        s.warpedIn = false;
+        s.warpAlpha = 0;
+        s.upgradeFlash = 0;
+      });
+    }
+
+    function createFleet(side, count, bias, rollMode, isPlayer) {
+      const ships = [];
+      for (let i = 1; i <= count; i++) {
+        const aff = rollShipAffinity(bias);
+        const cls = rollShipClass(rollMode);
+        const mult = MULT[cls];
+        ships.push({
+          side,
+          id: i,
+          aff,
+          cls,
+          hull: 100 * mult,
+          maxHull: 100 * mult,
+          atk: 80 * mult,
+          alive: true,
+          isPlayer,
+          diedRound: null,
+          x: 0,
+          y: 0,
+          homeX: 0,
+          homeY: 0,
+          rankIndex: i - 1,
+          warpedIn: false,
+          warpAlpha: 0,
+          upgradeFlash: 0
+        });
+      }
+      assignFleetPositions(ships, side);
+      return ships;
+    }
+
+    // =========================================================================
+    // 4. UI & LOG HELPERS
+    // =========================================================================
+    const logEl = document.getElementById('combatLog');
+    function appendLog(html) {
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function clearLog() {
+      logEl.innerHTML = '';
+    }
+
+    function summarizeFleetWing(ships, aff) {
+      const counts = { S: 0, A: 0, B: 0, C: 0 };
+      let wounded = 0;
+      for (const s of ships) {
+        if (s.alive && s.aff === aff) {
+          counts[s.cls]++;
+          if (s.hull < s.maxHull - EPS) wounded++;
+        }
+      }
+      return { counts, total: counts.S + counts.A + counts.B + counts.C, wounded };
+    }
+
+    function updateHudPanels() {
+      const attAlive = battle.att.filter(s => s.alive);
+      const defAlive = battle.def.filter(s => s.alive);
+
+      document.getElementById('attTotalCount').textContent = `${attAlive.length} / ${battle.att.length}`;
+      document.getElementById('defTotalCount').textContent = `${defAlive.length}`;
+
+      // Attacker breakdown
+      const attHtml = ['Photonic', 'Kinetic', 'Void'].map(aff => {
+        const icon = aff === 'Photonic' ? '☀️' : (aff === 'Kinetic' ? '☄️' : '🕳️');
+        const clsColor = aff === 'Photonic' ? 'dot-photonic' : (aff === 'Kinetic' ? 'dot-kinetic' : 'dot-void');
+        const w = summarizeFleetWing(battle.att, aff);
+        const wTag = w.wounded > 0 ? ` <span style="color:#f87171;">(${w.wounded}🔥)</span>` : '';
+        return `<div class="wing-row">
+          <span class="wing-label ${clsColor}">${icon} ${aff}${wTag}</span>
+          <span>S:${w.counts.S} A:${w.counts.A} B:${w.counts.B} C:${w.counts.C} <strong>(${w.total})</strong></span>
+        </div>`;
+      }).join('');
+      document.getElementById('attWingsList').innerHTML = attHtml;
+
+      // Defender breakdown (respects Fog of War unless revealed in combat log or toggled!)
+      if (!battle.showFullDefenderInfo && battle.revealedDefIds.size === 0) {
+        document.getElementById('defWingsList').innerHTML = `
+          <div style="color:#94a3b8; font-style:italic; padding:4px 0;">
+            🔒 <strong>SENSORS JAMMED (FOG OF WAR)</strong><br/>
+            Only total hull count (${defAlive.length}) visible until shots are exchanged!
+          </div>`;
+      } else if (!battle.showFullDefenderInfo) {
+        // Show only revealed living/dead telemetry
+        const revAlive = defAlive.filter(s => battle.revealedDefIds.has(s.id));
+        const defHtml = ['Photonic', 'Kinetic', 'Void'].map(aff => {
+          const icon = aff === 'Photonic' ? '☀️' : (aff === 'Kinetic' ? '☄️' : '🕳️');
+          const clsColor = aff === 'Photonic' ? 'dot-photonic' : (aff === 'Kinetic' ? 'dot-kinetic' : 'dot-void');
+          const w = summarizeFleetWing(revAlive, aff);
+          return `<div class="wing-row">
+            <span class="wing-label ${clsColor}">${icon} ${aff}</span>
+            <span>S:${w.counts.S} A:${w.counts.A} B:${w.counts.B} C:${w.counts.C} <strong>(${w.total})</strong></span>
+          </div>`;
+        }).join('');
+        document.getElementById('defWingsList').innerHTML =
+          `<div style="font-size:0.64rem; color:#fde047; margin-bottom:3px;">📡 Revealed via Combat Telemetry (${battle.revealedDefIds.size}/${battle.def.length} ID'd):</div>` + defHtml;
+      } else {
+        const defHtml = ['Photonic', 'Kinetic', 'Void'].map(aff => {
+          const icon = aff === 'Photonic' ? '☀️' : (aff === 'Kinetic' ? '☄️' : '🕳️');
+          const clsColor = aff === 'Photonic' ? 'dot-photonic' : (aff === 'Kinetic' ? 'dot-kinetic' : 'dot-void');
+          const w = summarizeFleetWing(battle.def, aff);
+          const wTag = w.wounded > 0 ? ` <span style="color:#f87171;">(${w.wounded}🔥)</span>` : '';
+          return `<div class="wing-row">
+            <span class="wing-label ${clsColor}">${icon} ${aff}${wTag}</span>
+            <span>S:${w.counts.S} A:${w.counts.A} B:${w.counts.B} C:${w.counts.C} <strong>(${w.total})</strong></span>
+          </div>`;
+        }).join('');
+        document.getElementById('defWingsList').innerHTML = defHtml;
+      }
+    }
+
+    function setPhaseBanner(text) {
+      document.getElementById('phaseText').textContent = text;
+      document.getElementById('roundText').textContent = `ROUND ${battle.round}`;
+    }
+
+    // =========================================================================
+    // 5. START BATTLE & 4-ACT SEQUENCE CONTROLLER
+    // =========================================================================
+    function startNewBattle(overrideAttCount = null) {
+      const attCount = overrideAttCount || Math.max(1, parseInt(document.getElementById('inpAttCount').value, 10) || 100);
+      const defCount = Math.max(1, parseInt(document.getElementById('inpDefCount').value, 10) || 100);
+      const attBias = document.getElementById('selAttBias').value;
+      const defBias = document.getElementById('selDefBias').value;
+      const rollMode = document.getElementById('selRollMode').value;
+      const zoneMode = document.getElementById('selZoneMode').value;
+      const sysName = SYSTEM_NAMES[Math.floor(Math.random() * SYSTEM_NAMES.length)];
+
+      document.getElementById('systemSubtitle').textContent =
+        `System: ${sysName} SYSTEM (${zoneMode}) — 10-Ship Warp-In → Macro Light Show → Smoldering Victory Zoom`;
+
+      battle.round = 0;
+      battle.att = createFleet('ATT', attCount, attBias, rollMode, true);
+      battle.def = createFleet('DEF', defCount, defBias, rollMode, zoneMode === 'PVP');
+      battle.revealedDefIds = new Set();
+      battle.activeFlashes = [];
+      battle.smokeParticles = [];
+      battle.sparkParticles = [];
+      battle.salvageBeams = [];
+      battle.winner = null;
+      battle.salvageDone = false;
+      battle.warpTimer = 0;
+      battle.phase = 'WARP_VANGUARD';
+
+      // Act 1: Lock Camera tight on Attacker's Lead Flagship (#0)!
+      const leadShip = battle.att.find(s => s.rankIndex === 0) || battle.att[0];
+      cam.x = leadShip.homeX;
+      cam.y = leadShip.homeY;
+      cam.zoom = 2.35;
+      cam.targetX = leadShip.homeX - 70;
+      cam.targetY = leadShip.homeY;
+      cam.targetZoom = 1.95;
+
+      document.getElementById('btnNextRound').classList.add('hidden');
+      document.getElementById('btnRunSalvage').classList.add('hidden');
+
+      clearLog();
+      appendLog(`<span class="log-round">=== ENTERING ${sysName} SYSTEM (${zoneMode}) ===</span>`);
+      appendLog(`• <strong>ACT 1 (LEAD FLAGSHIP &amp; VANGUARD WARP-IN):</strong> Lead ship [${leadShip.aff}-${leadShip.cls}] dropping out of warp at close camera zoom (2.35x)...`);
+      appendLog(`• Long-Range Sensors detect <strong>${defCount} Unidentified Defender Hulls</strong>.`);
+
+      updateHudPanels();
+      setPhaseBanner('ACT 1: LEAD SHIP & FIRST 10 VANGUARD WARPING IN');
+    }
+
+    // =========================================================================
+    // 6. CONCURRENT ROUND EXECUTION ENGINE (O(N) 12-BUCKET PRIORITY QUEUES)
+    // =========================================================================
+    function executeNextCombatRound() {
+      const attAlive = battle.att.filter(s => s.alive);
+      const defAlive = battle.def.filter(s => s.alive);
+      if (attAlive.length === 0 || defAlive.length === 0) return;
+
+      const tStart = performance.now();
+      battle.round++;
+      const R = battle.round;
+      const roundShots = [];
+
+      // Reset per-round pending damage directly on ship objects (zero Map/string overhead)
+      for (let i = 0; i < attAlive.length; i++) attAlive[i].pendingDmg = 0;
+      for (let i = 0; i < defAlive.length; i++) defAlive[i].pendingDmg = 0;
+
+      // Build 12 sorted target buckets: buckets[Affinity][Class] + O(1) head pointers
+      function buildTargetBuckets(targets) {
+        const buckets = {
+          Photonic: { S: [], A: [], B: [], C: [] },
+          Kinetic:  { S: [], A: [], B: [], C: [] },
+          Void:     { S: [], A: [], B: [], C: [] }
+        };
+        const heads = {
+          Photonic: { S: 0, A: 0, B: 0, C: 0 },
+          Kinetic:  { S: 0, A: 0, B: 0, C: 0 },
+          Void:     { S: 0, A: 0, B: 0, C: 0 }
+        };
+
+        for (let i = 0; i < targets.length; i++) {
+          const t = targets[i];
+          buckets[t.aff][t.cls].push(t);
+        }
+
+        // Sort each of the 12 buckets once by lowest remaining hull, then lowest ID
+        for (const aff of ['Photonic', 'Kinetic', 'Void']) {
+          for (const cls of CLASS_ORDER) {
+            buckets[aff][cls].sort((a, b) => (a.hull - b.hull) || (a.id - b.id));
+          }
+        }
+        return { buckets, heads };
+      }
+
+      function allocateSideShotsBucketed(shooters, targets) {
+        const orderedShooters = [...shooters].sort((a, b) =>
+          (CRANK[a.cls] - CRANK[b.cls]) || (ARANK[a.aff] - ARANK[b.aff]) || (a.id - b.id)
+        );
+        const { buckets, heads } = buildTargetBuckets(targets);
+
+        for (let i = 0; i < orderedShooters.length; i++) {
+          const sh = orderedShooters[i];
+          const affPrefs = AFFINITY_PRIORITY[sh.aff];
+          let target = null;
+          let bestMult = 1.0;
+
+          // O(1) lookup across the 12 priority queues:
+          // Favored (S->A->B->C) -> Neutral (S->A->B->C) -> Unfavored (S->A->B->C)
+          outerLoop:
+          for (let p = 0; p < 3; p++) {
+            const prefAff = affPrefs[p].aff;
+            const affBuckets = buckets[prefAff];
+            const affHeads = heads[prefAff];
+
+            for (let c = 0; c < 4; c++) {
+              const cls = CLASS_ORDER[c];
+              const b = affBuckets[cls];
+              const h = affHeads[cls];
+              if (h < b.length) {
+                target = b[h];
+                bestMult = affPrefs[p].mult;
+                const dmg = sh.atk * bestMult;
+                target.pendingDmg += dmg;
+
+                // Pop from bucket head in O(1) the instant Sure-Kill threshold is reached!
+                if (target.pendingDmg >= target.hull - EPS) {
+                  affHeads[cls] = h + 1;
+                }
+                roundShots.push({ shooter: sh, target, dmg, mult: bestMult });
+                break outerLoop;
+              }
+            }
+          }
+          // If all 12 buckets are exhausted (all enemies already Sure-Killed), shooter holds fire.
+        }
+      }
+
+      // Both sides lock and fire concurrently using 12-bucket O(1) queues!
+      allocateSideShotsBucketed(attAlive, defAlive);
+      allocateSideShotsBucketed(defAlive, attAlive);
+
+      // Reveal any Defender ship that shot at or was shot by the Attacker
+      for (let i = 0; i < roundShots.length; i++) {
+        const shot = roundShots[i];
+        if (shot.shooter.side === 'DEF') battle.revealedDefIds.add(shot.shooter.id);
+        if (shot.target.side === 'DEF') battle.revealedDefIds.add(shot.target.id);
+      }
+
+      // Apply damage concurrently at end of round
+      let attKilledThisRound = 0;
+      let defKilledThisRound = 0;
+      const killCountsAtt = { Photonic: 0, Kinetic: 0, Void: 0 };
+      const killCountsDef = { Photonic: 0, Kinetic: 0, Void: 0 };
+
+      for (const s of [...attAlive, ...defAlive]) {
+        const dmgTaken = s.pendingDmg || 0;
+        if (dmgTaken > 0) {
+          s.hull -= dmgTaken;
+          if (s.hull <= EPS) {
+            s.hull = 0;
+            s.alive = false;
+            s.diedRound = R;
+            if (s.side === 'ATT') {
+              attKilledThisRound++;
+              killCountsAtt[s.aff]++;
+            } else {
+              defKilledThisRound++;
+              killCountsDef[s.aff]++;
+            }
+          }
+        }
+      }
+
+      const cpuTimeMs = (performance.now() - tStart).toFixed(2);
+
+      // Generate Macro Light Show Flashes (White/Yellow = Photonic, Purple = Void, Orange/Red = Kinetic + Explosions)
+      battle.activeFlashes = [];
+      const maxVisualFlashes = Math.min(roundShots.length, 900);
+      const step = Math.max(1, Math.floor(roundShots.length / maxVisualFlashes));
+      for (let i = 0; i < roundShots.length; i += step) {
+        const sh = roundShots[i].shooter;
+        const tg = roundShots[i].target;
+        const delay = Math.random() * 0.65;
+        let colorCore = '#fef08a', colorGlow = '#facc15'; // Photonic: White/Yellow
+        if (sh.aff === 'Void') {
+          colorCore = '#f5d0fe';
+          colorGlow = '#a855f7'; // Void: Purple
+        } else if (sh.aff === 'Kinetic') {
+          colorCore = '#fed7aa';
+          colorGlow = '#f97316'; // Kinetic: Orange/Red
+        }
+        battle.activeFlashes.push({
+          sx: sh.x, sy: sh.y,
+          tx: tg.x, ty: tg.y,
+          aff: sh.aff,
+          colorCore,
+          colorGlow,
+          killed: !tg.alive,
+          delay,
+          age: -delay,
+          duration: 0.55 + Math.random() * 0.35
+        });
+      }
+
+      // Log Round Telemetry
+      const attFired = roundShots.filter(x => x.shooter.side === 'ATT').length;
+      const defFired = roundShots.filter(x => x.shooter.side === 'DEF').length;
+      const remAtt = battle.att.filter(s => s.alive).length;
+      const remDef = battle.def.filter(s => s.alive).length;
+
+      appendLog(`<div class="log-round">⚡ ROUND ${R} CONCURRENT VOLLEY — (${attFired}/${attAlive.length} Attacker shots | ${defFired}/${defAlive.length} Defender shots | 12-Bucket CPU: ${cpuTimeMs} ms)</div>`);
+      appendLog(`• <span class="log-kill">Your Losses: ${attKilledThisRound}</span> (☀️${killCountsAtt.Photonic} ☄️${killCountsAtt.Kinetic} 🕳️${killCountsAtt.Void}) &mdash; <strong>${remAtt} Attackers Remaining</strong>`);
+      appendLog(`• <span class="log-salvage">Defender Kills: ${defKilledThisRound}</span> (☀️${killCountsDef.Photonic} ☄️${killCountsDef.Kinetic} 🕳️${killCountsDef.Void}) &mdash; <strong>${remDef} Defenders Remaining</strong>`);
+      appendLog(`• 📡 <em>Combat Log Recon:</em> ${battle.revealedDefIds.size} of ${battle.def.length} Defender hulls identified by telemetry.`);
+
+      battle.phase = 'FIRING_ROUND';
+      battle.roundAnimTimer = 0;
+      document.getElementById('btnNextRound').classList.add('hidden');
+      setPhaseBanner(`ACT 3: ROUND ${R} CONCURRENT VOLLEY FLASHING`);
+      updateHudPanels();
+    }
+
+    // =========================================================================
+    // 7. ACT 4: VICTORY ZOOM-IN ON ACTUAL SURVIVORS & POST-FIGHT SALVAGE
+    // =========================================================================
+    function transitionAfterRoundVolley() {
+      const attAlive = battle.att.filter(s => s.alive);
+      const defAlive = battle.def.filter(s => s.alive);
+
+      if (attAlive.length === 0 || defAlive.length === 0) {
+        // Battle is over! Arrange the winner's actual surviving fleet tightly so we can zoom right in!
+        battle.phase = 'VICTORY_ZOOM_IN';
+        if (attAlive.length === 0 && defAlive.length === 0) {
+          battle.winner = 'DRAW';
+          setPhaseBanner('ACT 4: 0 vs 0 MALTHAEL MUTUAL WIPE!');
+          appendLog(`<div class="log-round">💀 MALTHAEL MUTUAL WIPE (0 vs 0 DRAW) IN ROUND ${battle.round}!</div>`);
+          cam.targetX = 0;
+          cam.targetY = 0;
+          cam.targetZoom = 1.0;
+          return;
+        }
+
+        battle.winner = attAlive.length > 0 ? 'ATT' : 'DEF';
+        const winners = battle.winner === 'ATT' ? attAlive : defAlive;
+        const woundedCount = winners.filter(s => s.hull < s.maxHull - EPS).length;
+
+        // Arrange surviving hulls in a tight parade formation around their flagship so the close-up camera shows them clearly!
+        winners.sort((a, b) => (CRANK[a.cls] - CRANK[b.cls]) || (a.hull - b.hull));
+        const centerBaseX = battle.winner === 'ATT' ? -260 : 260;
+        const cols = Math.max(2, Math.ceil(Math.sqrt(Math.min(winners.length, 36))));
+        winners.forEach((s, idx) => {
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          s.homeX = centerBaseX + (col - (cols - 1) / 2) * 145;
+          s.homeY = (row - 1.5) * 90;
+        });
+
+        // Focus camera right on the lead surviving ships (including wounded smoldering hulls!)
+        cam.targetX = centerBaseX;
+        cam.targetY = 0;
+        cam.targetZoom = winners.length <= 6 ? 1.85 : (winners.length <= 25 ? 1.25 : 0.85);
+
+        const winTitle = battle.winner === 'ATT' ? '🏆 ATTACKER VICTORY!' : '🛡️ DEFENDER VICTORY!';
+        setPhaseBanner(`ACT 4: ${winTitle} — ZOOMING IN ON ${winners.length} SURVIVORS (${woundedCount} SMOLDERING)`);
+        appendLog(`<div class="log-round">${winTitle} (${winners.length} Surviving Hulls, ${woundedCount} Wounded &amp; Smoldering)</div>`);
+        appendLog(`• <strong>ACT 4 (VICTORY ZOOM-IN):</strong> Camera zooming in on the surviving fleet. Click <strong>🔧 POST-FIGHT SALVAGE</strong> to run the C→B→A→S processor!`);
+
+        const btnSalvage = document.getElementById('btnRunSalvage');
+        btnSalvage.classList.remove('hidden');
+      } else {
+        // More rounds remain!
+        const pauseEachRound = document.getElementById('chkStepRounds').checked;
+        if (pauseEachRound) {
+          battle.phase = 'READY_FOR_ROUND';
+          const btn = document.getElementById('btnNextRound');
+          btn.textContent = `⚡ ROUND ${battle.round + 1} — FIGHT!`;
+          btn.classList.remove('hidden');
+          setPhaseBanner(`PAUSED AFTER ROUND ${battle.round} — AWAITING ROUND ${battle.round + 1} ORDER`);
+        } else {
+          executeNextCombatRound();
+        }
+      }
+    }
+
+    function runPostFightSalvage() {
+      if (battle.salvageDone || !battle.winner || battle.winner === 'DRAW') return;
+      battle.salvageDone = true;
+      document.getElementById('btnRunSalvage').classList.add('hidden');
+
+      const isAttWinner = battle.winner === 'ATT';
+      const winners = (isAttWinner ? battle.att : battle.def).filter(s => s.alive);
+      const wrecks = [...battle.att, ...battle.def].filter(s => !s.alive);
+
+      // Salvage Rate: 15-25% if Aggressor wins, 22-32% if Defender wins
+      const minRate = isAttWinner ? 15 : 22;
+      const maxRate = isAttWinner ? 25 : 32;
+      const ratePct = minRate + Math.floor(Math.random() * (maxRate - minRate + 1));
+      const numSalvaged = Math.round((wrecks.length * ratePct) / 100);
+
+      // Shuffle wrecks and pick numSalvaged
+      const pool = [...wrecks];
+      const salvagedWrecks = [];
+      for (let i = 0; i < numSalvaged && pool.length > 0; i++) {
+        const idx = Math.floor(Math.random() * pool.length);
+        salvagedWrecks.push(pool.splice(idx, 1)[0]);
+      }
+
+      // Count scrap: Player Wreck = 2 Scraps (1:1), NPC Wreck = 1 Scrap (2:1)
+      const scrapBuckets = {};
+      let playerWrecksPulled = 0;
+      let npcWrecksPulled = 0;
+      for (const w of salvagedWrecks) {
+        const key = `${w.aff}_${w.cls}`;
+        const val = w.isPlayer ? 2 : 1;
+        if (w.isPlayer) playerWrecksPulled++; else npcWrecksPulled++;
+        scrapBuckets[key] = (scrapBuckets[key] || 0) + val;
+
+        // Visual salvage beam from wreck to winner fleet center
+        battle.salvageBeams.push({
+          sx: w.x, sy: w.y,
+          tx: cam.targetX, ty: cam.targetY,
+          color: w.aff === 'Photonic' ? '#fef08a' : (w.aff === 'Kinetic' ? '#fb923c' : '#c084fc'),
+          alpha: 1.0
+        });
+      }
+
+      // Priority 1: Upgrade existing surviving ships (C -> B -> A -> S)
+      let totalUpgrades = 0;
+      for (const cls of ['C', 'B', 'A']) {
+        for (const aff of ['Photonic', 'Kinetic', 'Void']) {
+          const key = `${aff}_${cls}`;
+          while ((scrapBuckets[key] || 0) >= 2) {
+            const candidate = winners.find(s => s.alive && s.aff === aff && s.cls === cls);
+            if (!candidate) break;
+            scrapBuckets[key] -= 2;
+            candidate.cls = NEXT_CLASS[cls];
+            candidate.maxHull = 100 * MULT[candidate.cls];
+            candidate.hull = candidate.maxHull; // Refitted to full hull on promotion!
+            candidate.atk = 80 * MULT[candidate.cls];
+            candidate.upgradeFlash = 1.0;
+            totalUpgrades++;
+          }
+        }
+      }
+
+      // Priority 2: Rebuild whole ships (2 Matching Scraps = 1 Working Ship)
+      let totalRebuilt = 0;
+      const targetArray = isAttWinner ? battle.att : battle.def;
+      for (const cls of ['S', 'A', 'B', 'C']) {
+        for (const aff of ['Photonic', 'Kinetic', 'Void']) {
+          const key = `${aff}_${cls}`;
+          while ((scrapBuckets[key] || 0) >= 2) {
+            scrapBuckets[key] -= 2;
+            const mult = MULT[cls];
+            const newId = targetArray.length + 1;
+            const rebuiltShip = {
+              side: battle.winner,
+              id: newId,
+              aff,
+              cls,
+              hull: 100 * mult,
+              maxHull: 100 * mult,
+              atk: 80 * mult,
+              alive: true,
+              isPlayer: isAttWinner,
+              x: cam.targetX + (Math.random() - 0.5) * 400,
+              y: cam.targetY + (Math.random() - 0.5) * 260,
+              homeX: cam.targetX + (Math.random() - 0.5) * 400,
+              homeY: cam.targetY + (Math.random() - 0.5) * 260,
+              rankIndex: winners.length + totalRebuilt,
+              warpedIn: true,
+              warpAlpha: 1,
+              upgradeFlash: 1.0
+            };
+            targetArray.push(rebuiltShip);
+            winners.push(rebuiltShip);
+            totalRebuilt++;
+          }
+        }
+      }
+
+      // Re-layout the upgraded & rebuilt fleet neatly
+      const cols = Math.max(2, Math.ceil(Math.sqrt(Math.min(winners.length, 49))));
+      winners.sort((a, b) => (CRANK[a.cls] - CRANK[b.cls]) || (ARANK[a.aff] - ARANK[b.aff]));
+      winners.forEach((s, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        s.homeX = cam.targetX + (col - (cols - 1) / 2) * 145;
+        s.homeY = (row - 1.8) * 90;
+      });
+
+      const leftoverList = Object.entries(scrapBuckets)
+        .filter(([, v]) => v > 0)
+        .map(([k, v]) => `${v}x ${k.replace('_', '-')}`)
+        .join(', ') || 'None';
+
+      appendLog(`<div class="log-salvage">🔧 POST-FIGHT SALVAGE COMPLETE (${ratePct}% Roll on ${wrecks.length} Wrecks = ${numSalvaged} Hulls Salvaged)</div>`);
+      appendLog(`• Pulled <strong>${playerWrecksPulled} Player Wrecks (2x Scrap)</strong> + <strong>${npcWrecksPulled} NPC Wrecks (1x Scrap)</strong>.`);
+      appendLog(`• <strong>Priority 1 (Upgrades C→B→A→S):</strong> ${totalUpgrades} surviving ships promoted &amp; refitted!`);
+      appendLog(`• <strong>Priority 2 (Rebuilt Hulls):</strong> +${totalRebuilt} whole ships rebuilt! Final Fleet: <strong>${winners.length} Active Hulls</strong>.`);
+      appendLog(`• <strong>Leftover Odd Bay Scraps:</strong> ${leftoverList}`);
+
+      setPhaseBanner(`POST-FIGHT SALVAGE COMPLETE — ${winners.length} ACTIVE HULLS (+${totalUpgrades} UPGRADED, +${totalRebuilt} REBUILT)`);
+      updateHudPanels();
+    }
+
+    // =========================================================================
+    // 8. RENDER LOOP (SPRITES, MACRO DOTS, LIGHT SHOW & SMOLDERING DAMAGE)
+    // =========================================================================
+    function resizeCanvas() {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Mouse Wheel Zoom & Drag Pan so the user can inspect any ship at any time!
+    let isDragging = false, lastMX = 0, lastMY = 0;
+    canvas.addEventListener('mousedown', e => { isDragging = true; lastMX = e.clientX; lastMY = e.clientY; });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    window.addEventListener('mousemove', e => {
+      if (!isDragging) return;
+      cam.targetX -= (e.clientX - lastMX) / cam.zoom;
+      cam.targetY -= (e.clientY - lastMY) / cam.zoom;
+      lastMX = e.clientX;
+      lastMY = e.clientY;
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.18 : 0.85;
+      cam.targetZoom = Math.max(0.08, Math.min(3.5, cam.targetZoom * factor));
+    }, { passive: false });
+
+    function drawDetailedShipSprite(ctx, s, timeSec) {
+      const spriteCanvas = keyedSprites[s.aff] && keyedSprites[s.aff][s.cls];
+      const scaleByClass = { C: 0.75, B: 0.90, A: 1.08, S: 1.28 }[s.cls] || 1.0;
+      const w = 135 * scaleByClass;
+      const h = 76 * scaleByClass;
+
+      ctx.save();
+      ctx.translate(s.x, s.y);
+
+      // Gentle idle hover bob
+      const bobY = Math.sin(timeSec * 2.6 + s.id * 0.7) * 2.2;
+      ctx.translate(0, bobY);
+
+      // Defender ships face Left (-1, 1); Attacker ships face Right (1, 1)
+      if (s.side === 'DEF') {
+        ctx.scale(-1, 1);
+      }
+
+      if (spriteCanvas) {
+        if (spriteCanvas._needsLightenBlend) {
+          ctx.globalCompositeOperation = 'lighten';
+        }
+        ctx.drawImage(spriteCanvas, -w / 2, -h / 2, w, h);
+        ctx.globalCompositeOperation = 'source-over';
+      } else {
+        // Vector fallback if sprite is still loading
+        ctx.fillStyle = s.aff === 'Photonic' ? '#fef08a' : (s.aff === 'Kinetic' ? '#3b82f6' : '#a855f7');
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 0);
+        ctx.lineTo(-w / 2, -h / 3);
+        ctx.lineTo(-w / 2, h / 3);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Upgrade promotion golden aura flash
+      if (s.upgradeFlash > 0.01) {
+        ctx.strokeStyle = `rgba(253, 224, 71, ${s.upgradeFlash})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, w * 0.55, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // Class & Hull Badge below the ship when zoomed in
+      const hullPct = Math.round((s.hull / s.maxHull) * 100);
+      ctx.save();
+      ctx.translate(s.x, s.y + h * 0.52);
+      ctx.font = '900 11px ui-monospace, Consolas, monospace';
+      ctx.textAlign = 'center';
+
+      // Health bar if wounded
+      if (hullPct < 100) {
+        const barW = 64;
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillRect(-barW / 2, -4, barW, 5);
+        ctx.fillStyle = hullPct > 64 ? '#facc15' : (hullPct > 29 ? '#f97316' : '#ef4444');
+        ctx.fillRect(-barW / 2, -4, (barW * hullPct) / 100, 5);
+      }
+
+      ctx.fillStyle = s.aff === 'Photonic' ? '#fef08a' : (s.aff === 'Kinetic' ? '#fdba74' : '#e9d5ff');
+      ctx.fillText(`${s.aff[0]}-${s.cls} ${hullPct < 100 ? '(' + hullPct + '%🔥)' : ''}`, 0, 10);
+      ctx.restore();
+    }
+
+    function spawnSmolderEffectsForWoundedShip(s, dt) {
+      const hullRatio = s.hull / s.maxHull;
+      if (hullRatio >= 0.999) return;
+
+      // Determine Smoldering Tier based on remaining hull %:
+      // Tier 1 (65-99%): Light scorch wisps
+      // Tier 2 (30-64%): Billowing dark smoke + flickering orange hull fires
+      // Tier 3 (1-29%): Heavy black smoke, roaring red-orange fires, crackling electric arcs!
+      const damageSeverity = 1.0 - hullRatio; // 0.01 to 0.99
+      const smokeChance = damageSeverity * 18 * dt;
+      if (Math.random() < smokeChance) {
+        battle.smokeParticles.push({
+          x: s.x + (Math.random() - 0.5) * 55,
+          y: s.y + (Math.random() - 0.5) * 24,
+          vx: (Math.random() - 0.5) * 14 - (s.side === 'ATT' ? 12 : -12),
+          vy: -18 - Math.random() * 22,
+          r: 5 + damageSeverity * 12,
+          alpha: 0.45 + damageSeverity * 0.4,
+          isFire: hullRatio < 0.65 && Math.random() < (hullRatio < 0.30 ? 0.65 : 0.35)
+        });
+      }
+
+      // Critical electrical arcs & sparks (< 65% hull)
+      if (hullRatio < 0.65 && Math.random() < damageSeverity * 10 * dt) {
+        battle.sparkParticles.push({
+          x: s.x + (Math.random() - 0.5) * 60,
+          y: s.y + (Math.random() - 0.5) * 28,
+          age: 0,
+          maxAge: 0.12 + Math.random() * 0.12,
+          critical: hullRatio < 0.30
+        });
+      }
+    }
+
+    let lastTime = performance.now();
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const timeSec = now / 1000;
+
+      // 1. Update Phase State Machine
+      if (battle.phase === 'WARP_VANGUARD') {
+        battle.warpTimer += dt;
+        // Warp in the Lead Flagship (#0) at t=0.1s, then ships #1..#9 over the next 1.8 seconds!
+        const vanguardShips = Math.min(10, battle.att.length);
+        let warpedCount = 0;
+        for (const s of battle.att) {
+          if (s.rankIndex < 10) {
+            const triggerTime = s.rankIndex * 0.18;
+            if (battle.warpTimer >= triggerTime) {
+              s.warpedIn = true;
+              s.x += (s.homeX - s.x) * Math.min(1, dt * 11);
+              s.y += (s.homeY - s.y) * Math.min(1, dt * 11);
+              s.warpAlpha = Math.min(1, s.warpAlpha + dt * 5);
+              warpedCount++;
+            }
+          }
+        }
+        // Also warp in Defender vanguard
+        for (const s of battle.def) {
+          if (s.rankIndex < 10 && battle.warpTimer >= s.rankIndex * 0.18) {
+            s.warpedIn = true;
+            s.x += (s.homeX - s.x) * Math.min(1, dt * 11);
+          }
+        }
+
+        // Act 2 Trigger: Once the first 10 ships have showed up (~2.1s), zoom WAY out!
+        if (battle.warpTimer >= 2.25) {
+          battle.phase = 'MACRO_ZOOM_OUT';
+          battle.warpTimer = 0;
+          // Calculate macro zoom to fit the entire battlefield swarm
+          const maxCount = Math.max(battle.att.length, battle.def.length);
+          cam.targetX = 0;
+          cam.targetY = 0;
+          cam.targetZoom = maxCount <= 25 ? 0.55 : (maxCount <= 150 ? 0.34 : 0.19);
+          setPhaseBanner(`ACT 2: FIRST ${vanguardShips} SHIPS IN POSITION — ZOOMING OUT FOR FULL ARMADA WARP-IN`);
+          appendLog(`• <strong>ACT 2 (MACRO ZOOM-OUT):</strong> First 10 ships on station! Camera pulling back to ${cam.targetZoom.toFixed(2)}x as the full fleet swarms warp in...`);
+        }
+      } else if (battle.phase === 'MACRO_ZOOM_OUT') {
+        battle.warpTimer += dt;
+        // All remaining ships (#10..#N) warp into their swarm positions rapidly
+        for (const s of [...battle.att, ...battle.def]) {
+          s.warpedIn = true;
+          s.x += (s.homeX - s.x) * Math.min(1, dt * 9);
+          s.y += (s.homeY - s.y) * Math.min(1, dt * 9);
+        }
+        if (battle.warpTimer >= 1.55) {
+          const pauseEachRound = document.getElementById('chkStepRounds').checked;
+          if (pauseEachRound) {
+            battle.phase = 'READY_FOR_ROUND';
+            const btn = document.getElementById('btnNextRound');
+            btn.textContent = '⚡ ROUND 1 — FIGHT!';
+            btn.classList.remove('hidden');
+            setPhaseBanner('ARMADAS LOCKED — CLICK "ROUND 1 — FIGHT!" OR PRESS ENTER');
+          } else {
+            executeNextCombatRound();
+          }
+        }
+      } else if (battle.phase === 'FIRING_ROUND') {
+        battle.roundAnimTimer += dt;
+        for (const f of battle.activeFlashes) {
+          f.age += dt;
+        }
+        if (battle.roundAnimTimer >= 1.35) {
+          transitionAfterRoundVolley();
+        }
+      } else if (battle.phase === 'VICTORY_ZOOM_IN') {
+        // Smoothly glide surviving ships into their tight victory parade formation
+        for (const s of [...battle.att, ...battle.def]) {
+          if (s.alive) {
+            s.x += (s.homeX - s.x) * Math.min(1, dt * 6);
+            s.y += (s.homeY - s.y) * Math.min(1, dt * 6);
+            if (s.upgradeFlash > 0) s.upgradeFlash = Math.max(0, s.upgradeFlash - dt * 0.9);
+          }
+        }
+      }
+
+      // 2. Smooth Camera Interpolation
+      cam.x += (cam.targetX - cam.x) * Math.min(1, dt * 4.5);
+      cam.y += (cam.targetY - cam.y) * Math.min(1, dt * 4.5);
+      cam.zoom += (cam.targetZoom - cam.zoom) * Math.min(1, dt * 4.5);
+      document.getElementById('zoomText').textContent = `CAMERA ZOOM: ${cam.zoom.toFixed(2)}x`;
+
+      // 3. Clear & Setup World Transform
+      ctx.fillStyle = '#040309';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.x, -cam.y);
+
+      // Draw Deep-Space Starfield
+      for (const st of stars) {
+        ctx.fillStyle = st.tint;
+        ctx.globalAlpha = st.alpha;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r / Math.max(0.35, Math.sqrt(cam.zoom)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+
+      // Decide Level of Detail (LOD):
+      // At close zoom (cam.zoom >= 0.65), draw full high-res ship sprites + smoldering damage!
+      // At macro zoom (cam.zoom < 0.65), draw crisp glowing fleet points so 5,000+ ships run at 60 FPS!
+      const isCloseZoom = cam.zoom >= 0.65;
+      const allLiving = [...battle.att, ...battle.def].filter(s => s.alive && s.warpedIn);
+
+      if (isCloseZoom) {
+        for (const s of allLiving) {
+          drawDetailedShipSprite(ctx, s, timeSec);
+          spawnSmolderEffectsForWoundedShip(s, dt);
+        }
+      } else {
+        // Macro Tactical Dot Swarm View
+        const dotScale = 1 / Math.max(0.18, cam.zoom * 0.85);
+        for (const s of allLiving) {
+          const r = ({ C: 2.2, B: 3.0, A: 3.9, S: 5.2 }[s.cls] || 2.5) * Math.min(2.6, dotScale * 0.45);
+          ctx.fillStyle = s.aff === 'Photonic' ? '#fef08a' : (s.aff === 'Kinetic' ? '#fb923c' : '#c084fc');
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 4. Render Concurrent Volley Light Show (White/Yellow, Purple, Orange/Red Fireballs)
+      if (battle.phase === 'FIRING_ROUND') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const f of battle.activeFlashes) {
+          if (f.age < 0 || f.age > f.duration) continue;
+          const p = f.age / f.duration;
+          const alpha = Math.sin(p * Math.PI);
+
+          // Muzzle flash on shooter
+          ctx.fillStyle = f.colorCore;
+          ctx.globalAlpha = alpha * 0.9;
+          ctx.beginPath();
+          ctx.arc(f.sx, f.sy, 8 / Math.max(0.25, cam.zoom), 0, Math.PI * 2);
+          ctx.fill();
+
+          // Beam / Tracer streak across the void
+          ctx.strokeStyle = f.colorGlow;
+          ctx.lineWidth = (f.aff === 'Photonic' ? 2.2 : 1.6) / Math.max(0.25, cam.zoom);
+          ctx.globalAlpha = alpha * 0.55;
+          ctx.beginPath();
+          const headX = f.sx + (f.tx - f.sx) * Math.min(1, p * 1.6);
+          const headY = f.sy + (f.ty - f.sy) * Math.min(1, p * 1.6);
+          const tailX = f.sx + (f.tx - f.sx) * Math.max(0, p * 1.6 - 0.35);
+          const tailY = f.sy + (f.ty - f.sy) * Math.max(0, p * 1.6 - 0.35);
+          ctx.moveTo(tailX, tailY);
+          ctx.lineTo(headX, headY);
+          ctx.stroke();
+
+          // Impact flash & Orange-Red Explosion Fireball on target!
+          if (p > 0.35) {
+            const impAlpha = (1 - (p - 0.35) / 0.65);
+            const blastColor = f.killed ? '#ef4444' : f.colorGlow;
+            const blastRadius = (f.killed ? 16 : 9) * (0.6 + p) / Math.max(0.25, cam.zoom);
+            ctx.fillStyle = blastColor;
+            ctx.globalAlpha = impAlpha * 0.95;
+            ctx.beginPath();
+            ctx.arc(f.tx, f.ty, blastRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (f.killed) {
+              ctx.fillStyle = '#fef08a';
+              ctx.beginPath();
+              ctx.arc(f.tx, f.ty, blastRadius * 0.45, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        ctx.restore();
+      }
+
+      // 5. Render Smoldering Damage Particles (Smoke, Hull Fires & Critical Electric Arcs)
+      for (let i = battle.smokeParticles.length - 1; i >= 0; i--) {
+        const p = battle.smokeParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.r += 14 * dt;
+        p.alpha -= 0.42 * dt;
+        if (p.alpha <= 0) {
+          battle.smokeParticles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.alpha);
+        if (p.isFire) {
+          ctx.fillStyle = p.alpha > 0.45 ? '#fb923c' : '#ef4444';
+        } else {
+          ctx.fillStyle = '#334155';
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (let i = battle.sparkParticles.length - 1; i >= 0; i--) {
+        const sp = battle.sparkParticles[i];
+        sp.age += dt;
+        if (sp.age >= sp.maxAge) {
+          battle.sparkParticles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.strokeStyle = sp.critical ? '#38bdf8' : '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(sp.x + (Math.random() - 0.5) * 22, sp.y + (Math.random() - 0.5) * 22);
+        ctx.lineTo(sp.x + (Math.random() - 0.5) * 32, sp.y + (Math.random() - 0.5) * 32);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. Render Post-Fight Salvage Beams
+      for (let i = battle.salvageBeams.length - 1; i >= 0; i--) {
+        const b = battle.salvageBeams[i];
+        b.alpha -= dt * 0.75;
+        if (b.alpha <= 0) {
+          battle.salvageBeams.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = b.color;
+        ctx.globalAlpha = b.alpha;
+        ctx.lineWidth = 2.5 / Math.max(0.3, cam.zoom);
+        ctx.beginPath();
+        ctx.moveTo(b.sx, b.sy);
+        ctx.lineTo(b.tx, b.ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+      requestAnimationFrame(animate);
+    }
+
+    // =========================================================================
+    // 9. WIRE UP CONTROLS & KEYBOARD SHORTCUTS
+    // =========================================================================
+    document.getElementById('btnStartBattle').addEventListener('click', () => startNewBattle(null));
+    document.getElementById('btnScout10').addEventListener('click', () => startNewBattle(10));
+    document.getElementById('btnNextRound').addEventListener('click', () => executeNextCombatRound());
+    document.getElementById('btnRunSalvage').addEventListener('click', () => runPostFightSalvage());
+    document.getElementById('btnRevealFog').addEventListener('click', () => {
+      battle.showFullDefenderInfo = !battle.showFullDefenderInfo;
+      updateHudPanels();
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && battle.phase === 'READY_FOR_ROUND') {
+        executeNextCombatRound();
+      }
+    });
+
+    // Kick off initial 100v100 demo on page load!
+    startNewBattle(null);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

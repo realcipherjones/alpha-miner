@@ -12,7 +12,7 @@
  * Compatible with Node v24 `--experimental-strip-types`.
  */
 
-import { SoundEngine } from './audio/SoundEngine.ts';
+import { SoundEngine, MUSIC_DEFAULT_LEVEL, SFX_DEFAULT_LEVEL } from './audio/SoundEngine.ts';
 import { KiiLedgerService, KiiLedgerSnapshot } from './kii/KiiLedgerService.ts';
 import { ExcaliburGameController, GameModeType } from './scenes/ExcaliburGameController.ts';
 import { getAllMaps, getMapById, isSpaceMap, MapDefinition } from './scenes/LevelData.ts';
@@ -28,8 +28,8 @@ function initApp(): void {
   // 1. Initialize Audio Engine & KII Dual-Ledger
   const soundEngine = new SoundEngine({
     musicBasePath: '../GameMusic/ogg',
-    initialMusicVolume: 0.7,
-    initialSfxVolume: 1.0
+    initialMusicVolume: MUSIC_DEFAULT_LEVEL,
+    initialSfxVolume: SFX_DEFAULT_LEVEL
   });
 
   const kiiLedger = new KiiLedgerService();
@@ -698,7 +698,7 @@ function initApp(): void {
   });
 
   // Volume sliders (remembered per browser)
-  const VOLUME_STORAGE_KEY = 'dwarfOreToss.volumes';
+  const VOLUME_STORAGE_KEY = 'dwarfOreToss.volumes.v2'; // v2: rescaled volume curve, old saves are ignored
   let savedVolumes: { music?: number; sfx?: number } = {};
   try {
     savedVolumes = JSON.parse(localStorage.getItem(VOLUME_STORAGE_KEY) || '{}') || {};
@@ -729,8 +729,8 @@ function initApp(): void {
       saveVolumes();
     });
   };
-  bindVolumeSlider(sliderMusicVolume, musicVolumeReadout, savedVolumes.music ?? 0.7, (v) => soundEngine.setMusicVolume(v));
-  bindVolumeSlider(sliderSfxVolume, sfxVolumeReadout, savedVolumes.sfx ?? 1.0, (v) => soundEngine.setSfxVolume(v));
+  bindVolumeSlider(sliderMusicVolume, musicVolumeReadout, savedVolumes.music ?? MUSIC_DEFAULT_LEVEL, (v) => soundEngine.setMusicVolume(v));
+  bindVolumeSlider(sliderSfxVolume, sfxVolumeReadout, savedVolumes.sfx ?? SFX_DEFAULT_LEVEL, (v) => soundEngine.setSfxVolume(v));
 
   if (payout.enabled) {
     if (payout.account) void startVerifiedRun();
